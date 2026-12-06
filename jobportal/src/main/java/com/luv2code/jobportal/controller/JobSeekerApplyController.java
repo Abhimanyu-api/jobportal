@@ -3,10 +3,14 @@ package com.luv2code.jobportal.controller;
 import com.luv2code.jobportal.entity.*;
 import com.luv2code.jobportal.services.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 
 @Controller
 public class JobSeekerApplyController {
@@ -37,10 +42,40 @@ public class JobSeekerApplyController {
         this.jobSeekerProfileService = jobSeekerProfileService;
     }
 
+    @GetMapping("/applications/")
+    public String applicationHistory(Model model) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || authentication instanceof AnonymousAuthenticationToken
+                || !authentication.getAuthorities().contains(
+                        new SimpleGrantedAuthority("Job Seeker"))) {
+            throw new AccessDeniedException("Only Job Seekers can view application history.");
+        }
+
+        JobSeekerProfile seekerProfile =
+                jobSeekerProfileService.getCurrentSeekerProfile();
+        if (seekerProfile == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Job Seeker profile not found");
+        }
+
+        model.addAttribute(
+                "applications",
+                jobSeekerApplyService.getApplicationHistory(seekerProfile));
+        model.addAttribute("user", usersService.getCurrentUserProfile());
+        return "application-history";
+    }
+
     @GetMapping("job-details-apply/{id}")
     public String display(@PathVariable("id") int id, Model model){
         model.addAttribute("applyList", List.of());
-        JobPostActivity jobDetails = jobPostActivityService.getOne(id);
+        JobPostActivity jobDetails;
+        try {
+            jobDetails = jobPostActivityService.getOne(id);
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found");
+        }
         List<JobSeekerApply> jobSeekerApplyList = jobSeekerApplyService.getJobCandidates(jobDetails);
         List<JobSeekerSave> jobSeekerSaveList = jobSeekerSaveService.getJobCandidates(jobDetails);
 
@@ -48,10 +83,15 @@ public class JobSeekerApplyController {
         if (!(authentication instanceof AnonymousAuthenticationToken)){
             if (authentication.getAuthorities().contains(new SimpleGrantedAuthority("Recruiter"))){
                 RecruiterProfile user = recruiterProfileService.getCurrentRecruiterProfile();
+                if (user == null
+                        || jobDetails.getPostedById() == null
+                        || !Objects.equals(jobDetails.getPostedById().getUserId(), user.getUserAccountId())) {
+                    throw new AccessDeniedException("Only the job owner can view applicants.");
+                }
                 if (user != null){
                     model.addAttribute("applyList", jobSeekerApplyList);
                 }
-            }else {
+            }else if (authentication.getAuthorities().contains(new SimpleGrantedAuthority("Job Seeker"))) {
                 JobSeekerProfile user = jobSeekerProfileService.getCurrentSeekerProfile();
                 if (user != null){
                     boolean exists = false;
@@ -71,6 +111,8 @@ public class JobSeekerApplyController {
                     model.addAttribute("alreadyApplied", exists);
                     model.addAttribute("alreadySaved", saved);
                 }
+            } else {
+                throw new AccessDeniedException("Unknown role cannot view job details.");
             }
         }
         JobSeekerApply jobSeekerApply = new JobSeekerApply();
@@ -82,22 +124,34 @@ public class JobSeekerApplyController {
     }
 
     @PostMapping("job-details/apply/{id}")
-    public String apply(@PathVariable("id") int id, JobSeekerApply jobSeekerApply){
+    public String apply(@PathVariable("id") int id, JobSeekerApply jobSeekerApply,
+                        RedirectAttributes redirectAttributes){
        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-       if (!(authentication instanceof AnonymousAuthenticationToken)){
-           String currentUsername = authentication.getName();
-           Users users = usersService.findByEmail(currentUsername);
-           Optional<JobSeekerProfile> seekerProfile = jobSeekerProfileService.getOne(users.getUserId());
-           JobPostActivity jobPostActivity = jobPostActivityService.getOne(id);
-           if (seekerProfile.isPresent() && jobPostActivity != null){
-               jobSeekerApply = new JobSeekerApply();
-               jobSeekerApply.setUserId(seekerProfile.get());
-               jobSeekerApply.setJob(jobPostActivity);
-               jobSeekerApply.setApplyDate(new Date());
-           } else {
-               throw new RuntimeException("User not found");
-           }
-           jobSeekerApplyService.addNew(jobSeekerApply);
+       if (authentication == null
+               || authentication instanceof AnonymousAuthenticationToken
+               || !authentication.getAuthorities().contains(new SimpleGrantedAuthority("Job Seeker"))) {
+           throw new AccessDeniedException("Only Job Seekers can apply for jobs.");
+       }
+       String currentUsername = authentication.getName();
+       Users users = usersService.findByEmail(currentUsername);
+       Optional<JobSeekerProfile> seekerProfile = jobSeekerProfileService.getOne(users.getUserId());
+       JobPostActivity jobPostActivity;
+       try {
+           jobPostActivity = jobPostActivityService.getOne(id);
+       } catch (RuntimeException exception) {
+           throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found");
+       }
+       if (seekerProfile.isEmpty()) {
+           throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Job Seeker profile not found");
+       }
+       JobSeekerApply application = new JobSeekerApply();
+       application.setUserId(seekerProfile.get());
+       application.setJob(jobPostActivity);
+       application.setApplyDate(new Date());
+       if (!jobSeekerApplyService.addNew(application)) {
+           redirectAttributes.addFlashAttribute("errorMessage", "You have already applied for this job.");
+       } else {
+           redirectAttributes.addFlashAttribute("successMessage", "Application submitted successfully.");
        }
        return "redirect:/dashboard/";
     }

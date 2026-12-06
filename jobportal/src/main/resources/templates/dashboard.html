@@ -53,6 +53,10 @@
                 <a sec:authorize="hasAuthority('Job Seeker')" class="nav-link" th:href="@{/job-seeker-profile/}">
                     <i class="fa-solid fa-pencil"></i>Edit Profile</a>
             </li>
+            <li class="nav-item ">
+                <a sec:authorize="hasAuthority('Job Seeker')" class="nav-link" th:href="@{/applications/}">
+                    <i class="fa-solid fa-list-check"></i>Application History</a>
+            </li>
 
             <li class="nav-item ">
                 <a sec:authorize="hasAuthority('Recruiter')" class="nav-link" th:href="@{/dashboard/add}"
@@ -88,7 +92,9 @@
         <label th:unless="${user.firstName != null && user.lastName != null}" th:text="${username}"
                class="nav-item nav-link px-2 me-3"></label>
 
-        <button class="myBtn-light me-5" onclick="window.location.href='/logout'">Logout</button>
+        <form th:action="@{/logout}" method="post" class="d-inline">
+            <button class="myBtn-light me-5" type="submit">Logout</button>
+        </form>
     </div>
 </header>
 

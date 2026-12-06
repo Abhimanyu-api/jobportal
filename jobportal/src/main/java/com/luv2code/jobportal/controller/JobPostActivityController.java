@@ -6,6 +6,9 @@ import com.luv2code.jobportal.services.JobSeekerApplyService;
 import com.luv2code.jobportal.services.JobSeekerSaveService;
 import com.luv2code.jobportal.services.UsersService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -220,6 +223,11 @@ public class JobPostActivityController {
 
     @GetMapping("/dashboard/add")
     public String addJobs(Model model){
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.getAuthorities().contains(new SimpleGrantedAuthority("Recruiter"))) {
+            throw new AccessDeniedException("Only Recruiters can access the job posting form.");
+        }
         model.addAttribute("jobPostActivity", new JobPostActivity());
         model.addAttribute("user", usersService.getCurrentUserProfile());
         return "add-jobs";
@@ -228,9 +236,13 @@ public class JobPostActivityController {
     @PostMapping("/dashboard/addNew")
     public String addNew(JobPostActivity jobPostActivity,Model model){
         Users user = usersService.getCurrentUser();
-        if (user != null){
-            jobPostActivity.setPostedById(user);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.getAuthorities().contains(new SimpleGrantedAuthority("Recruiter"))
+                || user == null) {
+            throw new AccessDeniedException("Only Recruiters can post jobs.");
         }
+        jobPostActivity.setPostedById(user);
         jobPostActivity.setPostedDate(new Date());
         model.addAttribute("jobPostActivity", jobPostActivity);
         JobPostActivity saved = jobPostActivityService.addNew(jobPostActivity);
@@ -239,7 +251,24 @@ public class JobPostActivityController {
 
     @PostMapping("dashboard/edit/{id}")
     public String editJob(@PathVariable("id") int id, Model model){
-        JobPostActivity jobPostActivity = jobPostActivityService.getOne(id);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Users currentUser = usersService.getCurrentUser();
+        if (authentication == null
+                || !authentication.getAuthorities().contains(new SimpleGrantedAuthority("Recruiter"))
+                || currentUser == null) {
+            throw new AccessDeniedException("Only Recruiters can edit jobs.");
+        }
+
+        JobPostActivity jobPostActivity;
+        try {
+            jobPostActivity = jobPostActivityService.getOne(id);
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found");
+        }
+        if (jobPostActivity.getPostedById() == null
+                || !Objects.equals(jobPostActivity.getPostedById().getUserId(), currentUser.getUserId())) {
+            throw new AccessDeniedException("You are not allowed to edit this job.");
+        }
         model.addAttribute("jobPostActivity", jobPostActivity);
         model.addAttribute("user", usersService.getCurrentUserProfile());
         return "add-jobs";
@@ -247,13 +276,26 @@ public class JobPostActivityController {
 
     @PostMapping("/dashboard/deleteJob/{id}")
     public String deleteJob(@PathVariable("id") int id, RedirectAttributes redirectAttributes) {
-        JobPostActivity jobPostActivity = jobPostActivityService.getOne(id);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.getAuthorities().contains(new SimpleGrantedAuthority("Recruiter"))
+                ) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You are not allowed to delete this job.");
+        }
         Users currentUser = usersService.getCurrentUser();
-        if (currentUser == null ||
-                !Objects.equals(
-                        jobPostActivity.getPostedById() == null ? null :
-                                jobPostActivity.getPostedById().getUserId(),
-                        currentUser.getUserId())) {
+        if (currentUser == null) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You are not allowed to delete this job.");
+        }
+        JobPostActivity jobPostActivity;
+        try {
+            jobPostActivity = jobPostActivityService.getOne(id);
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found");
+        }
+        if (jobPostActivity.getPostedById() == null
+                || !Objects.equals(jobPostActivity.getPostedById().getUserId(), currentUser.getUserId())) {
             throw new org.springframework.security.access.AccessDeniedException(
                     "You are not allowed to delete this job.");
         }

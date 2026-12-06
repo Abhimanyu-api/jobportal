@@ -12,6 +12,8 @@ import com.luv2code.jobportal.services.UsersService;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,8 +52,14 @@ public class JobSeekerSaveController {
 
         if (authentication == null
                 || !authentication.isAuthenticated()
-                || authentication instanceof AnonymousAuthenticationToken) {
-            return "redirect:/login";
+                || authentication instanceof AnonymousAuthenticationToken
+                || !authentication.getAuthorities().contains(new SimpleGrantedAuthority("Job Seeker"))) {
+            if (authentication instanceof AnonymousAuthenticationToken
+                    || authentication == null
+                    || !authentication.isAuthenticated()) {
+                return "redirect:/login";
+            }
+            throw new AccessDeniedException("Only Job Seekers can save jobs.");
         }
 
         String currentUsername = authentication.getName();
@@ -86,6 +94,12 @@ public class JobSeekerSaveController {
 
     @GetMapping("saved-jobs/")
     public String savedJobs(Model model) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || authentication instanceof AnonymousAuthenticationToken
+                || !authentication.getAuthorities().contains(new SimpleGrantedAuthority("Job Seeker"))) {
+            throw new AccessDeniedException("Only Job Seekers can view saved jobs.");
+        }
 
         List<JobPostActivity> jobPost = new ArrayList<>();
 

@@ -119,7 +119,7 @@ public class RecruiterProfile {
     @Transient
     public String getPhotosImagePath(){
         if (profilePhoto == null) return null;
-        return "/photos/recruiter/" + userAccountId + "/" + profilePhoto;
+        return "/recruiter-profile/photo?fileName=" + profilePhoto;
     }
 
     @Override

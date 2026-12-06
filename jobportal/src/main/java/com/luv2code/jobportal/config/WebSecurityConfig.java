@@ -38,7 +38,8 @@ public class WebSecurityConfig {
              "/*.css",
              "/*.js",
              "/*.js.map",
-             "/fonts**", "/favicon.ico", "/resources/**", "/error"};
+             "/fonts**", "/favicon.ico", "/resources/**", "/error",
+             "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**"};
 
     @Bean
     protected SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -55,8 +56,7 @@ public class WebSecurityConfig {
                 .logout(logout->{
                     logout.logoutUrl("/logout");
                     logout.logoutSuccessUrl("/");
-                }).cors(Customizer.withDefaults())
-                .csrf(csrf->csrf.disable());
+                }).cors(Customizer.withDefaults());
 
         return http.build();
     }

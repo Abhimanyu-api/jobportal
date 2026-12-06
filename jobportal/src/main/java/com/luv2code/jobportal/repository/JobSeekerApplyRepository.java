@@ -16,7 +16,16 @@ public interface JobSeekerApplyRepository extends JpaRepository<JobSeekerApply, 
 
     List<JobSeekerApply> findByUserId(JobSeekerProfile userId);
 
+    List<JobSeekerApply> findByUserIdOrderByApplyDateDesc(JobSeekerProfile userId);
+
     List<JobSeekerApply> findByJob(JobPostActivity job);
+
+    boolean existsByUserIdAndJob(JobSeekerProfile userId, JobPostActivity job);
+
+    boolean existsByUserId_UserAccountIdAndJob_PostedById_UserId(
+            Integer candidateUserAccountId,
+            Integer recruiterUserId
+    );
 
     @Modifying
     @Query("DELETE FROM JobSeekerApply application WHERE application.job = :job")
